@@ -1,18 +1,48 @@
-# IoT Motion Analysis – Raspberry Pi & Python Backend
+# IoT Motion Analysis
 
-An IoT-based motion data collection and analysis system using a Raspberry Pi, MQTT, Python, and machine learning.
+An end-to-end IoT platform for collecting, storing, visualizing, and analyzing motion data using a Raspberry Pi, MQTT, Python, and machine learning.
 
-The project demonstrates an end-to-end IoT pipeline, from edge-device data generation and transmission to backend processing, persistent storage, and AI-based motion classification.
+The project focuses on building a modular, containerized IoT architecture that connects edge devices with a backend infrastructure and provides a foundation for intelligent sensor data analysis.
 
-## Project Overview
+## Features
 
-The goal of this project is to build a modular IoT system capable of collecting, processing, storing, and analyzing motion data.
+- Three-axis motion data simulation on a Raspberry Pi
+- MQTT-based communication between edge devices and backend
+- Persistent sensor data storage using PostgreSQL
+- Database operations using SQLAlchemy
+- Batch database operations
+- REST API built with FastAPI
+- Interactive data visualization using Streamlit and Plotly
+- Containerized services using Docker and Docker Compose
+- Automated software testing using pytest
+- Environment-based configuration
+- Modular architecture with separation of responsibilities
+- Planned machine learning-based motion classification
 
-A Raspberry Pi 4 acts as an edge device, generating simulated three-axis motion data and transmitting it to a backend via MQTT.
+## System Architecture
 
-The backend receives the data and will eventually store it in a PostgreSQL database, expose it through a FastAPI REST API, and use machine learning to classify different motion patterns.
+```mermaid
+flowchart TD
+    A[Raspberry Pi 4] --> B[MQTT Broker]
+    B --> C[MQTT Subscriber]
+    C --> D[(PostgreSQL)]
+    E[FastAPI Backend] <--> D
+    F[Streamlit Dashboard] <--> E
+    D -.-> G[Machine Learning]
+    G -.-> E
+```
 
-The project is designed as a practical learning environment for IoT communication, backend development, database integration, and machine learning.
+The system consists of five main layers:
+
+| Layer | Responsibility |
+|---|---|
+| Edge | Motion data generation and transmission |
+| Communication | MQTT-based message distribution |
+| Backend | Data ingestion, storage, and API access |
+| Frontend | Interactive sensor data visualization |
+| Machine Learning | Motion classification and analysis (planned) |
+
+The individual components are designed to operate independently, allowing future extensions without major architectural changes.
 
 ## Technology Stack
 
@@ -20,125 +50,193 @@ The project is designed as a practical learning environment for IoT communicatio
 |---|---|
 | Edge Device | Raspberry Pi 4 Model B |
 | Programming Language | Python |
-| Communication | MQTT (Paho MQTT) |
-| Backend API | FastAPI (planned) |
-| Database | PostgreSQL (planned) |
-| Machine Learning | Python-based ML model (planned) |
-| Deployment | Linux VM / Docker (planned) |
+| Communication Protocol | MQTT |
+| MQTT Broker | Eclipse Mosquitto |
+| MQTT Client | Paho MQTT |
+| Backend Framework | FastAPI |
+| Database | PostgreSQL |
+| ORM | SQLAlchemy |
+| Frontend | Streamlit |
+| Visualization | Plotly |
+| Data Processing | NumPy, Pandas |
+| Containerization | Docker, Docker Compose |
+| Testing | pytest |
+| Configuration | Environment Variables |
 | Version Control | Git & GitHub |
+| Target Deployment | Linux VM |
 
-## System Architecture
+## Edge Device
 
-The planned architecture follows a modular edge-to-backend approach.
+The Raspberry Pi acts as the data source of the IoT system.
 
-```text
-┌───────────────────────────┐
-│      Raspberry Pi 4       │
-│                           │
-│   Motion Data Simulation  │
-│   Future: IMU Sensor      │
-└─────────────┬─────────────┘
-              │
-              │ MQTT Publish
-              ▼
-┌───────────────────────────┐
-│        MQTT Broker        │
-└─────────────┬─────────────┘
-              │
-              │ MQTT Subscribe
-              ▼
-┌───────────────────────────┐
-│       Python Backend      │
-│                           │
-│   MQTT Subscriber         │
-│   Data Validation         │
-│   Data Processing         │
-└─────────────┬─────────────┘
-              │
-              ▼
-┌───────────────────────────┐
-│       PostgreSQL          │
-│       (Planned)           │
-└─────────────┬─────────────┘
-              │
-              ▼
-┌───────────────────────────┐
-│    FastAPI / ML Model     │
-│         (Planned)         │
-└─────────────┬─────────────┘
-              │
-              ▼
-┌───────────────────────────┐
-│   Data Visualization      │
-│         (Planned)         │
-└───────────────────────────┘
-```
+Until a physical motion sensor is integrated, motion data is generated using a Python-based simulation.
 
-## Motion Data Simulation
+The simulation generates three-axis motion signals with configurable noise and randomness to represent different motion states.
 
-Until a physical motion sensor is integrated, the Raspberry Pi generates simulated motion data.
-
-Three motion patterns are supported:
-
-**1. Resting (`resting`)**
-
-Simulates a stationary device with small random fluctuations around zero.
-
-**2. Walking (`walking`)**
-
-Simulates continuous movement with a directional component and added noise.
-
-**3. Shaking (`shaking`)**
-
-Simulates irregular movement with randomized acceleration values along all three axes.
-
-The simulation continuously cycles through these motion patterns and publishes measurements via MQTT.
-
-### Example MQTT Message
+### Example Sensor Message
 
 ```json
 {
-  "device_id": "raspberry01",
-  "timestamp": "2026-11-20T13:11:21.035327+00:00",
-  "x": 2.4495,
-  "y": -0.1633,
-  "z": 3.8451,
-  "mode": "shaking"
+    "device_id": "raspberry01",
+    "timestamp": "2026-11-20T13:11:21.035327+00:00",
+    "x": 2.4495,
+    "y": -0.1633,
+    "z": 3.8451,
+    "mode": "shaking"
 }
 ```
 
-Each message contains:
+| Field | Description |
+|---|---|
+| `device_id` | Unique identifier of the edge device |
+| `timestamp` | UTC measurement timestamp |
+| `x` | Motion value along the X-axis |
+| `y` | Motion value along the Y-axis |
+| `z` | Motion value along the Z-axis |
+| `mode` | Ground-truth motion label |
 
-- `device_id`: Unique identifier of the edge device
-- `timestamp`: Measurement timestamp in UTC
-- `x`, `y`, `z`: Simulated three-axis motion values
-- `mode`: Current simulated motion pattern
+The motion labels provide a foundation for supervised machine learning.
 
-The simulation labels will later serve as ground-truth data for training and evaluating motion classification models.
+## MQTT Communication
 
-## Current Implementation
+Communication between the edge device and the backend is handled through MQTT using a publish-subscribe architecture.
 
-The following components are implemented:
+Eclipse Mosquitto acts as the central message broker.
 
-- Raspberry Pi 4 configured for headless operation via SSH
-- Python-based motion data simulation
-- Three simulated motion patterns with noise and randomness
-- MQTT publisher running on the edge device
-- MQTT subscriber running in the backend
-- JSON-based data transmission
-- Configurable MQTT connection settings using environment variables
-- MQTT connection and subscription logging
+The backend subscribes to device topics, receives incoming JSON messages, and forwards sensor measurements to the database layer.
 
-The MQTT communication between the Raspberry Pi and the backend has been successfully tested.
+This architecture decouples data producers from data consumers and allows additional devices or processing services to be integrated.
+
+## Backend
+
+The backend is responsible for receiving, storing, and providing access to sensor measurements.
+
+### Database
+
+PostgreSQL is used for persistent storage of time-series sensor data.
+
+Database access is implemented using SQLAlchemy and separated from the application logic.
+
+The database layer supports:
+
+- Reading sensor measurements
+- Writing individual measurements
+- Batch operations
+- Database session management
+- Reusable database access functions
+
+Batch operations provide a foundation for processing larger amounts of sensor data efficiently.
+
+### REST API
+
+FastAPI provides a standardized interface between the backend and external applications.
+
+#### Available Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | API health status |
+| GET | `/readings` | Retrieve sensor measurements |
+| GET | `/readings/latest` | Retrieve recent sensor measurements |
+
+Interactive API documentation is provided automatically by FastAPI:
+
+- Swagger UI: `/docs`
+- ReDoc: `/redoc`
+
+Additional endpoints for statistical analysis, data quality monitoring, and machine learning predictions are planned.
+
+## Frontend
+
+The frontend is based on Streamlit and Plotly and communicates with the backend through the REST API.
+
+It is designed to provide an interactive overview of incoming and historical sensor measurements.
+
+The frontend architecture separates:
+
+- API communication
+- Data management
+- Data preprocessing
+- Visualization components
+- Dashboard layout
+- Application configuration
+
+This separation allows individual components to be maintained, extended, and tested independently.
+
+### Visualization
+
+The dashboard focuses on:
+
+- Three-axis motion signals
+- Historical sensor measurements
+- Recent sensor measurements
+- Device-specific data
+- Motion pattern visualization
+
+Future extensions include statistical analysis, frequency-domain visualization, data quality indicators, and machine learning predictions.
+
+## Machine Learning
+
+The next major development phase focuses on automated motion classification using sensor time-series data.
+
+The planned machine learning pipeline consists of:
+
+1. Data collection
+2. Data preprocessing
+3. Sliding-window segmentation
+4. Feature extraction
+5. Model training
+6. Model evaluation
+7. Backend inference integration
+8. Prediction visualization
+
+Traditional machine learning models, such as Random Forests and Support Vector Machines, will be evaluated as baseline approaches.
+
+A one-dimensional Convolutional Neural Network (1D CNN) is considered as a more advanced approach for learning temporal motion patterns directly from sensor data.
+
+The long-term goal is to classify motion states based on incoming measurements rather than relying on simulation labels.
+
+## Repository Structure
+
+The following overview illustrates the logical organization of the project.
+
+```text
+iot-motion-analysis/
+├── edge/
+│   ├── data_simulation.py
+│   └── sensor_reading.py
+│
+├── backend/
+│   └── ...
+│
+├── frontend/
+│   ├── app.py
+│   ├── api_client.py
+│   ├── config.py
+│   ├── data_manager.py
+│   ├── data_processing.py
+│   ├── components/
+│   │   ├── charts.py
+│   │   └── dashboard.py
+│   ├── tests/
+│   ├── requirements.txt
+│   └── Dockerfile
+│
+├── .env
+├── .gitignore
+├── docker-compose.yml
+└── README.md
+```
 
 ## Getting Started
 
 ### Prerequisites
 
+- Docker
+- Docker Compose
 - Python 3
-- Running MQTT broker
-- Raspberry Pi or another Linux-compatible device
-- Network connectivity between publisher, broker, and subscriber
+- Git
+- Raspberry Pi or another compatible edge device
 
 ### 1. Clone the Repository
 
@@ -147,119 +245,195 @@ git clone <repository-url>
 cd <repository-name>
 ```
 
-### 2. Create a Virtual Environment
+### 2. Configure Environment Variables
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+Create a `.env` file in the project root and configure the required MQTT and database connection settings.
 
-On Windows:
-
-```powershell
-.venv\Scripts\activate
-```
-
-### 3. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-Core dependencies include:
-
-```text
-paho-mqtt
-python-dotenv
-numpy
-```
-
-Additional dependencies will be introduced as the backend and machine learning components are implemented.
-
-### 4. Configure Environment Variables
-
-Create a `.env` file in the project root:
+Example edge-device configuration:
 
 ```dotenv
 MQTT_HOST=<broker-ip-address>
 MQTT_PORT=1883
-MQTT_DEVICE_ID=raspberry01
+DEVICE_ID=raspberry01
 ```
 
-Replace `<broker-ip-address>` with the IP address or hostname of your MQTT broker.
+Database credentials and internal service addresses must match the Docker Compose configuration.
 
-Do not commit the `.env` file to Git.
+Environment files containing credentials should not be committed to version control.
 
-### 5. Start MQTT Communication
+### 3. Start the Services
 
-Ensure that the MQTT broker is running and accessible.
+Start the configured infrastructure using Docker Compose:
 
-Start the backend MQTT subscriber and the Raspberry Pi publisher using their respective Python entry points.
+```bash
+docker compose up --build -d
+```
 
-The publisher continuously generates and transmits motion data, while the subscriber receives and processes incoming MQTT messages.
+Check the status of the services:
+
+```bash
+docker compose ps
+```
+
+View service logs:
+
+```bash
+docker compose logs -f
+```
+
+Stop the infrastructure:
+
+```bash
+docker compose down
+```
+
+### 4. Start the Edge Device
+
+Install the required Python dependencies on the Raspberry Pi, configure the MQTT connection, and start the edge publisher.
+
+The device will continuously generate and publish simulated motion measurements.
+
+The backend receives the measurements and stores them in PostgreSQL.
+
+### 5. Access the Applications
+
+When using the default application ports:
+
+| Application | URL |
+|---|---|
+| FastAPI | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/docs |
+| ReDoc | http://localhost:8000/redoc |
+| Streamlit Dashboard | http://localhost:8501 |
+
+## Testing
+
+Automated testing is used to verify individual software components and their interactions.
+
+The project uses pytest as its primary testing framework.
+
+The testing approach includes:
+
+- Unit testing
+- Integration testing
+- Backend functionality testing
+- API testing
+- Frontend data processing tests
+- Streamlit application testing using AppTest
+
+Tests can be executed locally using:
+
+```bash
+python -m pytest
+```
+
+The frontend Docker configuration separates testing and production environments using a multi-stage Dockerfile.
+
+A dedicated Docker Compose profile, `frontend-tests`, is provided for containerized frontend testing.
+
+CI/CD integration is currently deferred.
+
+## Deployment
+
+Docker Compose is used to manage the individual infrastructure services.
+
+The containerized architecture provides:
+
+- Reproducible development environments
+- Independent service management
+- Internal service communication
+- Simplified dependency management
+- Persistent database storage
+- Portability between development and deployment environments
+
+The current infrastructure is intended for local development, with deployment to a remote Linux VM planned as a future step.
 
 ## Development Roadmap
 
-### Phase 1 – Edge Device & MQTT
+### Phase 1 – Edge Device & Communication
 
-- [x] Configure Raspberry Pi for remote development
-- [x] Implement simulated motion data
-- [x] Set up MQTT communication
-- [x] Implement Python MQTT subscriber
-- [x] Configure environment variables
+- [x] Raspberry Pi headless setup
+- [x] Simulated motion data generation
+- [x] MQTT broker setup
+- [x] MQTT publisher
+- [x] MQTT subscriber
+- [x] Environment-based configuration
 
-### Phase 2 – Backend & Database
+### Phase 2 – Backend Infrastructure
 
-- [ ] Set up PostgreSQL
-- [ ] Design database schema for sensor measurements
-- [ ] Implement persistent data storage
-- [ ] Integrate FastAPI
-- [ ] Implement REST API endpoints
-- [ ] Add data validation and error handling
+- [x] PostgreSQL integration
+- [x] SQLAlchemy integration
+- [x] Database access functions
+- [x] Batch database operations
+- [x] FastAPI REST API
+- [x] Docker integration
+- [x] Automated backend tests
 
-### Phase 3 – Machine Learning
+### Phase 3 – Frontend & Visualization
 
-- [ ] Collect labeled motion datasets
-- [ ] Preprocess and normalize sensor data
-- [ ] Train a motion classification model
-- [ ] Evaluate model performance
-- [ ] Integrate inference into the backend
-- [ ] Compare predicted and actual motion states
+- [x] Streamlit frontend structure
+- [x] FastAPI client
+- [x] Data management and processing structure
+- [x] Plotly visualization components
+- [x] Modular dashboard structure
+- [x] Frontend test implementation
+- [x] Frontend Docker configuration
+- [ ] Frontend integration and test verification
+- [ ] Extended statistical visualization
+- [ ] Data quality monitoring
 
-### Phase 4 – Visualization & Deployment
+### Phase 4 – Machine Learning
 
-- [ ] Implement data visualization
-- [ ] Display historical sensor measurements
-- [ ] Visualize predicted motion classes
-- [ ] Containerize backend services using Docker
-- [ ] Deploy services to a Linux VM
-- [ ] Add automated tests and CI/CD
+- [ ] Labeled dataset generation
+- [ ] Data preprocessing
+- [ ] Sliding-window segmentation
+- [ ] Feature extraction
+- [ ] Baseline classification models
+- [ ] Neural network implementation
+- [ ] Model evaluation
+- [ ] Backend inference integration
+- [ ] Prediction visualization
 
-### Phase 5 – Physical Sensor Integration
+### Phase 5 – Cloud Deployment
 
-- [ ] Connect an IMU sensor to the Raspberry Pi
-- [ ] Replace simulated measurements with real sensor data
-- [ ] Evaluate model performance on physical measurements
+- [ ] Remote Linux VM setup
+- [ ] Secure MQTT communication
+- [ ] Authentication and authorization
+- [ ] Production deployment
+- [ ] Logging and monitoring
+- [ ] CI/CD pipeline
 
-## Project Goals
+### Phase 6 – Physical Sensor Integration
 
-This project focuses on developing practical experience in:
+- [ ] Physical IMU integration
+- [ ] Sensor calibration
+- [ ] Real-world motion data collection
+- [ ] Model evaluation using real sensor data
 
-- **IoT Systems:** Edge-to-server communication using MQTT
-- **Backend Development:** Building modular Python services and REST APIs
-- **Database Integration:** Managing time-series sensor data with PostgreSQL
-- **Machine Learning:** Training and deploying models for motion classification
-- **Linux & Deployment:** Running distributed services on Linux systems
-- **Software Engineering:** Version control, testing, modular architecture, and CI/CD
+## Project Objectives
+
+This project serves as a practical engineering and learning project covering:
+
+- Distributed IoT architectures
+- Edge-to-server communication
+- Python backend development
+- REST API design
+- Relational database integration
+- Time-series data processing
+- Interactive data visualization
+- Automated software testing
+- Containerized applications
+- Machine learning integration
+- Cloud infrastructure and deployment
+
+The focus is on building a maintainable and extensible end-to-end system rather than an isolated machine learning application.
 
 ## Project Status
 
 **Work in Progress**
 
-The current development focus is on backend integration and persistent storage of incoming MQTT measurements.
+The core IoT backend infrastructure is operational, including MQTT communication, PostgreSQL storage, FastAPI, Docker integration, and automated backend testing.
 
-Machine learning, visualization, and deployment features are planned for subsequent development phases.
+The frontend architecture and visualization components have been developed and are undergoing integration and verification.
 
-## License
-
-License to be determined.
+The next major development phase will focus on sensor data analysis and machine learning-based motion classification.
