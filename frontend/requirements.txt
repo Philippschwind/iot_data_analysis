@@ -1,0 +1,6 @@
+streamlit>=1.44
+requests
+pandas
+numpy
+plotly
+python-dotenv

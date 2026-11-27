@@ -59,6 +59,17 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
 
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,6 +96,24 @@ services:
         condition: service_healthy
       mqtt-broker:
         condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    ports:
+      - "8501:8501"
+
+    environment:
+      API_BASE_URL: http://backend-api:8000
+      API_TIMEOUT: ${API_TIMEOUT:-5}
+
+    depends_on:
+      backend-api:
+        condition: service_healthy
+
+    restart: unless-stopped
 
 volumes:
   mosquitto_data:
