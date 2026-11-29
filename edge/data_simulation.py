@@ -1,88 +1,78 @@
-# Simulates sensor readings for testing and development purposes. 
-# This file generates synthetic motion data that mimics the expected output from the actual sensor, 
-# allowing developers to test the system without requiring physical hardware.
+"""Synthetic accelerometer signals; labels never enter the wire payload."""
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from math import sin, cos, pi
+from random import Random
+from typing import Iterator
+
+try:
+    from .models import Sample
+except ImportError:
+    from models import Sample
 
 
-import time
-import numpy as np
-from datetime import datetime, timezone
+@dataclass(frozen=True)
+class Activity:
+    mode: str
+    duration_seconds: float
 
 
-class DataSimulation:
-
-    def __init__(self, mode="idle", noise_std=0.05):
-        self.mode = mode
-        self.noise_std = noise_std
-        self.start_time = time.monotonic()
-
-    def set_mode(self, mode: str):
-        if mode not in ("idle", "shaking", "walking"):
-            raise ValueError(f"Invalid mode: {mode}")
-
-        self.mode = mode
-
-    def _idle(self) -> np.ndarray:
-        return np.zeros(3)
-
-    def _shaking(self) -> np.ndarray:
-        return np.random.uniform(-5.0, 5.0, size=3)
-
-    def _walking(self, t: float) -> np.ndarray:
-        frequency = 1.8
-        phase = 2 * np.pi * frequency * t
-
-        amplitude = np.random.uniform(0.8, 1.2)
-
-        x = 2.0 + amplitude * np.sin(phase)
-        y = 0.2 * np.sin(phase / 2)
-        z = 0.5 * np.cos(phase)
-
-        return np.array([x, y, z])
-
-    def generate_sample(self, mode) -> dict:
-        t = time.monotonic() - self.start_time
-
-        if mode not in ("idle", "shaking", "walking"):
-            raise ValueError(f"Invalid mode: {mode}")
-        self.mode = mode
-
-        match self.mode:
-            case "idle":
-                signal = self._idle()
-            case "shaking":
-                signal = self._shaking()
-            case "walking":
-                signal = self._walking(t)
-            case _:
-                raise ValueError(f"Invalid mode: {self.mode}")
-
-        noise = np.random.normal(
-            loc=0.0,
-            scale=self.noise_std,
-            size=3
-        )
-
-        signal = signal + noise
-
-        return {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "x": float(signal[0]),
-            "y": float(signal[1]),
-            "z": float(signal[2]),
-            "label": self.mode
-        }
+@dataclass(frozen=True)
+class LabeledSample:
+    sample: Sample
+    mode: str
+    step: bool
 
 
-if __name__ == "__main__":
-    simulator = DataSimulation(mode="walking")
-    sample_rate = 50
+DEFAULT_SCENARIO = (
+    Activity('rest', 30), Activity('walking', 60),
+    Activity('shaking', 10), Activity('walking', 60),
+    Activity('rest', 30), Activity('running', 60),
+    Activity('vehicle', 50),
+)
 
-    try:
-        while True:
-            data = simulator.read()
-            print(data)
-            time.sleep(1 / sample_rate)
 
-    except KeyboardInterrupt:
-        print("Simulation stopped.")
-
+def simulate(scenario=DEFAULT_SCENARIO, sample_rate_hz=50, seed=42,
+             start_time=None) -> Iterator[LabeledSample]:
+    if not 25 <= sample_rate_hz <= 200:
+        raise ValueError('Use a sampling rate between 25 and 200 Hz')
+    rng = Random(seed)
+    start = start_time or datetime.now(timezone.utc)
+    index = 0
+    for activity in scenario:
+        mode = activity.mode
+        if mode not in {'rest', 'walking', 'running', 'shaking', 'vehicle'}:
+            raise ValueError(f'Unknown activity: {mode}')
+        if activity.duration_seconds <= 0:
+            raise ValueError('Duration must be positive')
+        phase = 0.0
+        # Different sensor orientation for each activity segment.
+        roll, pitch = rng.uniform(-pi, pi), rng.uniform(-pi/2, pi/2)
+        cr, sr, cp, sp = cos(roll), sin(roll), cos(pitch), sin(pitch)
+        for j in range(round(activity.duration_seconds * sample_rate_hz)):
+            t = j / sample_rate_hz
+            x, y, z = 0.0, 0.0, 9.81
+            step = False
+            if mode in {'walking', 'running'}:
+                frequency, amplitude = (1.8, 2.5) if mode == 'walking' else (2.8, 5.0)
+                previous = int(phase / (2*pi))
+                phase += 2*pi*frequency*(1+0.08*sin(2*pi*0.2*t)+rng.uniform(-0.04,0.04))/sample_rate_hz
+                step = int(phase / (2*pi)) > previous
+                x += amplitude*0.45*sin(phase/2)
+                y += amplitude*0.3*cos(phase)
+                z += amplitude*(sin(phase)+0.25*sin(2*phase))
+            elif mode == 'shaking':
+                x += 5*sin(2*pi*4*t)+rng.gauss(0, 2)
+                y += 4*cos(2*pi*3*t)+rng.gauss(0, 2)
+                z += 3*sin(2*pi*5*t)+rng.gauss(0, 2)
+            elif mode == 'vehicle':
+                x += 0.8*sin(2*pi*0.6*t)
+                y += 0.4*sin(2*pi*7*t)
+                z += 0.6*sin(2*pi*10*t)
+            # Rotate gravity and motion together into sensor coordinates.
+            y, z = cr*y-sr*z, sr*y+cr*z
+            x, z = cp*x+sp*z, -sp*x+cp*z
+            sample = Sample(start+timedelta(seconds=index/sample_rate_hz),
+                            x+rng.gauss(0,0.08), y+rng.gauss(0,0.08), z+rng.gauss(0,0.08))
+            yield LabeledSample(sample, mode, step)
+            index += 1
