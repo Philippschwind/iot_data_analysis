@@ -1,5 +1,4 @@
 
-from email.mime import message
 import json
 import logging
 import os
@@ -31,15 +30,17 @@ class MQTTSubscriber:
         self,
         host: str = MQTT_HOST,
         port: int = MQTT_PORT,
-        topic: str = "devices/#",
-        qos: int = 0,
+        topic: str = "devices/+/acceleration",
+        qos: int = 1,
         message_handler: Callable[[dict], None] | None = None,
+        batch_handler: Callable[[dict], bool] | None = None,
     ):
         self.host = host
         self.port = port
         self.topic = topic
         self.qos = qos
         self.message_handler = message_handler
+        self.batch_handler = batch_handler
         self.client_id = f"backend-{uuid4().hex}"
 
         self.client = mqtt.Client(
@@ -60,7 +61,7 @@ class MQTTSubscriber:
         if reason_code == 0:
             logger.info("Connected to MQTT broker: client_id=%s", self.client_id)
 
-            result, mid = client.subscribe(self.topic, qos=self.qos)
+            result, mid = client.subscribe([(self.topic, self.qos), ("devices/+/batches", 1), ("devices/+/status", 1)])
 
             logger.info(
                 "Subscription request: topic=%s, result=%s, mid=%s",
@@ -94,13 +95,35 @@ class MQTTSubscriber:
             logger.warning("Invalid message received")
             return
 
-        if self.message_handler is not None:
-            try:
+        parts = message.topic.split("/")
+        if len(parts) != 3 or parts[0] != "devices":
+            return
+        _, device_id, kind = parts
+        if data.get("device_id") != device_id:
+            logger.warning("Device ID mismatch")
+            return
+        try:
+            if kind == "batches":
+                if self.batch_handler is None:
+                    logger.warning("No batch handler configured")
+                    return
+                if message.retain:
+                    return
+                self.batch_handler(data)
+                # Handler must return only after successful commit or verified retry.
+                result = client.publish(
+                    f"devices/{device_id}/ack",
+                    json.dumps({"batch_id": data["batch_id"], "status": "stored"}),
+                    qos=1, retain=False,
+                )
+                if result.rc != mqtt.MQTT_ERR_SUCCESS:
+                    logger.warning("ACK could not be queued: %s", result.rc)
+            elif kind == "acceleration" and self.message_handler is not None:
                 self.message_handler(data)
-            except Exception:
-                logger.exception("Message processing failed")
-        else:
-            logger.info("Received: %s", data)
+            elif kind == "status":
+                logger.info("Device status: %s", data)
+        except Exception:
+            logger.exception("Message processing failed; no success ACK")
 
     def _on_subscribe(
         self, client, userdata, mid, reason_code_list, properties

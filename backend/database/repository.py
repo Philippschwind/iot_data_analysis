@@ -2,14 +2,17 @@
 import logging
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+import hashlib
+import json
+from sqlalchemy.dialects.postgresql import insert
 from math import isfinite
 
 from sqlalchemy import select, delete
 from sqlalchemy.orm import Session
 
 from backend.database.connection import SessionLocal
-from backend.database.models import SensorReading
+from backend.database.models import SensorReading, SensorBatchRecord
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +85,31 @@ class SensorRepository:
 
         logger.info("Saved batch of %d readings", len(readings))
         return len(readings)
+
+    def save_sensor_batch(self, batch) -> bool:
+        """Store a validated SensorBatchPayload; False means identical retry."""
+        payload = batch.model_dump(mode="json")
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        batch_id = str(batch.batch_id)
+        with SessionLocal() as session, session.begin():
+            stmt = insert(SensorBatchRecord).values(
+                batch_id=batch_id, device_id=batch.device_id,
+                start_time=batch.start_time, sample_rate_hz=batch.sample_rate_hz,
+                sample_count=batch.sample_count, payload_hash=digest,
+            ).on_conflict_do_nothing(index_elements=[SensorBatchRecord.batch_id]).returning(SensorBatchRecord.batch_id)
+            if session.execute(stmt).scalar_one_or_none() is None:
+                existing = session.get(SensorBatchRecord, batch_id)
+                if existing.payload_hash != digest:
+                    raise ValueError("Conflicting payload for existing batch ID")
+                return False
+            session.add_all([
+                SensorReading(device_id=batch.device_id,
+                    timestamp=batch.start_time + timedelta(milliseconds=offset),
+                    acceleration_x=x, acceleration_y=y, acceleration_z=z,
+                    activity="unknown")
+                for offset, x, y, z in batch.samples
+            ])
+        return True
 
     # --------------------------------------------------
     # READ

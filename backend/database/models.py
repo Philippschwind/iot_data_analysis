@@ -39,3 +39,13 @@ class SensorReading(Base):
         String(30),
         nullable=False,
     )
+
+class SensorBatchRecord(Base):
+    __tablename__ = "sensor_batches"
+
+    batch_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    device_id: Mapped[str] = mapped_column(String(50), nullable=False)
+    start_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    sample_rate_hz: Mapped[int] = mapped_column(nullable=False)
+    sample_count: Mapped[int] = mapped_column(nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
